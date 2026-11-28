@@ -5,24 +5,24 @@ DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SYS_DIR="$DOTFILES_DIR/system"
 ETC_DIR="$SYS_DIR/etc"
 
-echo "==> Đang sao lưu cấu hình hệ thống (đã ẩn danh & tổng quát hóa) vào: $SYS_DIR"
+echo "==> Backing up sanitized & generalized system configurations to: $SYS_DIR"
 rm -rf "$ETC_DIR"
 mkdir -p "$ETC_DIR"
 
-# 1. Xuất danh sách gói chính thức (loại trừ microcode đặc thù CPU để dùng chung mọi máy) và AUR
-echo "  -> Lưu danh sách gói pacman (pkglist.txt) và AUR (aurlist.txt)..."
-pacman -Qnqe | grep -vE '^(amd-ucode|intel-ucode)$' | sort > "$SYS_DIR/pkglist.txt"
-pacman -Qmq  | sort > "$SYS_DIR/aurlist.txt"
+# 1. Export official packages (excluding CPU-specific microcode for cross-machine portability) and AUR packages
+echo "  -> Saving official (pkglist) and AUR (aurlist) package lists..."
+pacman -Qnqe | grep -vE '^(amd-ucode|intel-ucode)$' | sort > "$SYS_DIR/pkglist"
+pacman -Qmq  | sort > "$SYS_DIR/aurlist"
 
-# 2. Xuất danh sách systemd services đang bật
-echo "  -> Lưu danh sách systemd services đang bật..."
+# 2. Export enabled systemd services (system & user)
+echo "  -> Saving enabled systemd services..."
 systemctl list-unit-files --state=enabled --no-legend --no-pager \
-  | awk '{print $1}' | sort > "$SYS_DIR/services-system.txt"
+  | awk '{print $1}' | sort > "$SYS_DIR/services-system"
 
 systemctl --user list-unit-files --state=enabled --no-legend --no-pager \
-  | awk '{print $1}' | sort > "$SYS_DIR/services-user.txt"
+  | awk '{print $1}' | sort > "$SYS_DIR/services-user"
 
-# 3. Sao lưu các file cấu hình trong /etc (không chứa thông tin định danh phần cứng)
+# 3. Copy /etc configuration files (free of hardware-specific identifiers)
 ETC_FILES=(
   "/etc/environment"
   "/etc/locale.conf"
@@ -31,6 +31,7 @@ ETC_FILES=(
   "/etc/makepkg.conf"
   "/etc/mkinitcpio.conf"
   "/etc/mkinitcpio.d/linux-lts.preset"
+  "/etc/pacman.conf"
   "/etc/modprobe.d/audio_disable_powersave.conf"
   "/etc/modprobe.d/disable-pcspkr.conf"
   "/etc/systemd/logind.conf"
@@ -40,7 +41,7 @@ ETC_FILES=(
   "/etc/X11/xorg.conf.d/00-keyboard.conf"
 )
 
-echo "  -> Sao lưu và tổng quát hóa các file cấu hình /etc..."
+echo "  -> Copying and generalizing /etc configuration files..."
 for src in "${ETC_FILES[@]}"; do
   if [ -f "$src" ]; then
     rel="${src#/etc/}"
@@ -50,19 +51,19 @@ for src in "${ETC_FILES[@]}"; do
   fi
 done
 
-# Tổng quát hóa MODULES=() trong mkinitcpio.conf (restore.sh sẽ tự nhận diện GPU/NVMe của từng máy)
+# Generalize MODULES=() in mkinitcpio.conf (restore.sh auto-detects GPU/NVMe/rootfs per machine)
 if [ -f "$ETC_DIR/mkinitcpio.conf" ]; then
   sed -i 's/^MODULES=.*/MODULES=()/g' "$ETC_DIR/mkinitcpio.conf"
 fi
 
-# 4. Lưu tham số kernel cmdline (đã loại bỏ hoàn toàn root=PARTUUID=... và rootfstype=...)
+# 4. Save kernel cmdline parameters (stripping machine-specific root=PARTUUID=... and rootfstype=...)
 if [ -f /etc/kernel/cmdline ]; then
   mkdir -p "$ETC_DIR/kernel"
   sed -E 's/\b(root|rootfstype)=[^ ]+\s*//g; s/\s+/ /g; s/^ //; s/ $//' /etc/kernel/cmdline \
     > "$ETC_DIR/kernel/cmdline.params"
 fi
 
-# 5. Lưu mẫu fstab đã ẩn danh hoàn toàn UUID và tên ổ cứng
+# 5. Save anonymized fstab template (stripping partition UUIDs and device names)
 if [ -f /etc/fstab ]; then
   sed -E \
     -e 's|^#\s*/dev/.*|# <device>|g' \
@@ -70,7 +71,7 @@ if [ -f /etc/fstab ]; then
     /etc/fstab > "$ETC_DIR/fstab.template"
 fi
 
-echo "==> Hoàn tất sao lưu (không chứa UUID hay thông tin nhạy cảm)!"
-echo "    - Gói chính thức : $(wc -l < "$SYS_DIR/pkglist.txt") gói"
-echo "    - Gói AUR        : $(wc -l < "$SYS_DIR/aurlist.txt") gói"
-echo "    - File /etc      : $(find "$ETC_DIR" -type f | wc -l) file"
+echo "==> Backup completed (free of UUIDs or sensitive data)!"
+echo "    - Official packages : $(wc -l < "$SYS_DIR/pkglist") packages"
+echo "    - AUR packages      : $(wc -l < "$SYS_DIR/aurlist") packages"
+echo "    - /etc config files : $(find "$ETC_DIR" -type f | wc -l) files"

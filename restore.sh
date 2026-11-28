@@ -26,26 +26,26 @@ STOW_PKGS=(
 )
 
 echo "=========================================================="
-echo "  KHÔI PHỤC CẤU HÌNH HỆ THỐNG & DOTFILES (ARCH LINUX)"
+echo "  ARCH LINUX SYSTEM & DOTFILES RESTORE"
 echo "=========================================================="
 
-# 1. Cài đặt gói chính thức + tự động nhận diện CPU microcode (AMD / Intel)
-if [ -f "$SYS_DIR/pkglist.txt" ]; then
-  echo "==> [1/6] Cài đặt các gói chính thức từ pkglist.txt..."
-  sudo pacman -Syu --needed --noconfirm - < "$SYS_DIR/pkglist.txt"
+# 1. Install official packages + auto-detect CPU microcode (AMD / Intel)
+if [ -f "$SYS_DIR/pkglist" ]; then
+  echo "==> [1/6] Installing official packages from pkglist..."
+  sudo pacman -Syu --needed --noconfirm - < "$SYS_DIR/pkglist"
 fi
 
 if grep -q "AuthenticAMD" /proc/cpuinfo 2>/dev/null; then
-  echo "  -> Phát hiện CPU AMD: cài đặt amd-ucode..."
+  echo "  -> Detected AMD CPU: installing amd-ucode..."
   sudo pacman -S --needed --noconfirm amd-ucode
 elif grep -q "GenuineIntel" /proc/cpuinfo 2>/dev/null; then
-  echo "  -> Phát hiện CPU Intel: cài đặt intel-ucode..."
+  echo "  -> Detected Intel CPU: installing intel-ucode..."
   sudo pacman -S --needed --noconfirm intel-ucode
 fi
 
-# 2. Cài đặt paru (AUR helper) và các gói AUR từ aurlist.txt
+# 2. Install paru (AUR helper) and AUR packages from aurlist
 if ! command -v paru >/dev/null 2>&1; then
-  echo "==> [2/6] Đang cài đặt paru (AUR helper)..."
+  echo "==> [2/6] Bootstrapping paru (AUR helper)..."
   sudo pacman -S --needed --noconfirm base-devel git
   tmp_paru="$(mktemp -d)"
   git clone https://aur.archlinux.org/paru.git "$tmp_paru/paru"
@@ -53,13 +53,13 @@ if ! command -v paru >/dev/null 2>&1; then
   rm -rf "$tmp_paru"
 fi
 
-if [ -f "$SYS_DIR/aurlist.txt" ] && [ -s "$SYS_DIR/aurlist.txt" ]; then
-  echo "==> [2/6] Cài đặt các gói AUR từ aurlist.txt..."
-  paru -S --needed --noconfirm - < "$SYS_DIR/aurlist.txt"
+if [ -f "$SYS_DIR/aurlist" ] && [ -s "$SYS_DIR/aurlist" ]; then
+  echo "==> [2/6] Installing AUR packages from aurlist..."
+  paru -S --needed --noconfirm - < "$SYS_DIR/aurlist"
 fi
 
-# 3. Triển khai dotfiles bằng GNU Stow
-echo "==> [3/6] Liên kết dotfiles vào $HOME bằng GNU Stow..."
+# 3. Deploy user dotfiles via GNU Stow
+echo "==> [3/6] Symlinking dotfiles into $HOME via GNU Stow..."
 mkdir -p "$HOME/.config"
 for pkg in "${STOW_PKGS[@]}"; do
   if [ -d "$DOTFILES_DIR/$pkg" ]; then
@@ -69,12 +69,12 @@ for pkg in "${STOW_PKGS[@]}"; do
 done
 git -C "$DOTFILES_DIR" checkout -- . 2>/dev/null || true
 
-# 4. Khôi phục các file cấu hình hệ thống trong /etc (tự thích ứng phần cứng)
+# 4. Restore /etc system configurations (hardware-adaptive)
 if [ -d "$ETC_DIR" ]; then
-  echo "==> [4/6] Khôi phục các file tinh chỉnh hệ thống trong /etc..."
+  echo "==> [4/6] Restoring system configurations in /etc..."
   while IFS= read -r -d '' file; do
     rel="${file#"$ETC_DIR"/}"
-    # Bỏ qua các file mẫu/tham số
+    # Skip template and parameter files
     if [[ "$rel" == "fstab.template" || "$rel" == "kernel/cmdline.params" ]]; then
       continue
     fi
@@ -83,7 +83,7 @@ if [ -d "$ETC_DIR" ]; then
     sudo install -Dm644 "$file" "$target"
   done < <(find "$ETC_DIR" -type f -print0)
 
-  # Tự động nhận diện GPU (amdgpu / i915) và ổ cứng NVMe cho MODULES=() trong /etc/mkinitcpio.conf
+  # Auto-detect GPU (amdgpu / i915), NVMe, and root filesystem for MODULES=() in /etc/mkinitcpio.conf
   if [ -f /etc/mkinitcpio.conf ]; then
     mods=()
     if lspci 2>/dev/null | grep -qiE "VGA.*AMD|Display.*AMD|3D.*AMD" || lsmod | grep -q "^amdgpu"; then
@@ -94,30 +94,34 @@ if [ -d "$ETC_DIR" ]; then
     if lsblk -dno NAME 2>/dev/null | grep -q "^nvme"; then
       mods+=("nvme")
     fi
+    root_fs_mod="$(findmnt -no FSTYPE / || true)"
+    if [[ "$root_fs_mod" =~ ^(ext4|btrfs|xfs|f2fs)$ ]]; then
+      mods+=("$root_fs_mod")
+    fi
     mod_str="${mods[*]}"
-    echo "  -> Cấu hình MODULES=($mod_str) trong /etc/mkinitcpio.conf"
+    echo "  -> Setting MODULES=($mod_str) in /etc/mkinitcpio.conf"
     sudo sed -i "s/^MODULES=.*/MODULES=($mod_str)/" /etc/mkinitcpio.conf
   fi
 
-  # Tự động lấy PARTUUID và FSTYPE của phân vùng root (/) trên máy hiện tại để tạo /etc/kernel/cmdline
+  # Auto-detect current machine's root (/) PARTUUID and FSTYPE to generate /etc/kernel/cmdline
   if [ -f "$ETC_DIR/kernel/cmdline.params" ]; then
     root_partuuid="$(findmnt -no PARTUUID / || true)"
     root_fstype="$(findmnt -no FSTYPE / || echo ext4)"
     custom_params="$(cat "$ETC_DIR/kernel/cmdline.params")"
     if [ -n "$root_partuuid" ]; then
-      echo "  -> Tạo /etc/kernel/cmdline với PARTUUID của máy hiện tại..."
+      echo "  -> Generating /etc/kernel/cmdline with current root PARTUUID..."
       echo "root=PARTUUID=$root_partuuid rootfstype=$root_fstype $custom_params" \
         | sudo tee /etc/kernel/cmdline >/dev/null
     fi
   fi
 
-  echo "  -> Tạo lại locale và initramfs (mkinitcpio -P)..."
+  echo "  -> Regenerating locales and initramfs (mkinitcpio -P)..."
   sudo locale-gen
   sudo mkinitcpio -P
 fi
 
-# 5. Tinh chỉnh hệ thống phụ & bật systemd services
-echo "==> [5/6] Bật các dịch vụ hệ thống (systemd services)..."
+# 5. Apply auxiliary tweaks & enable systemd services
+echo "==> [5/6] Enabling system and user systemd services..."
 sudo rm -f /usr/share/applications/pcmanfm-desktop-pref.desktop
 
 if getent group seat >/dev/null 2>&1; then
@@ -151,12 +155,12 @@ for usvc in "${USER_SERVICES[@]}"; do
   systemctl --user enable "$usvc" 2>/dev/null || true
 done
 
-# 6. Cài đặt Fisher & plugin cho Fish shell
+# 6. Install Fisher & Fish shell plugins
 if command -v fish >/dev/null 2>&1; then
-  echo "==> [6/6] Cài đặt Fisher & plugins cho Fish shell..."
+  echo "==> [6/6] Installing Fisher & Fish shell plugins..."
   fish -c 'curl -sL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source && fisher update' || true
 fi
 
 echo "=========================================================="
-echo "  HOÀN TẤT! Khởi động lại máy (sudo reboot) để áp dụng."
+echo "  DONE! Reboot the system (sudo reboot) to apply all changes."
 echo "=========================================================="

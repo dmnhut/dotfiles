@@ -223,19 +223,19 @@ bindsym $mod+r mode "resize"
 # Read `man 5 sway-bar` for more information about this section.
 bar {
     position top
-    font pango:JetBrainsMono Nerd Font 10.5
-    height 30
+    font pango:JetBrainsMono Nerd Font 10
+    height 26
     pango_markup enabled
     status_edge_padding 10
-    status_padding 2
-    workspace_min_width 32
+    status_padding 4
+    workspace_min_width 28
     wrap_scroll yes
 
     # When the status_command prints a new line to stdout, swaybar updates.
     status_command ~/.config/sway/status.sh
 
     colors {
-        background #00000000
+        background #11111bb3
         statusline #cdd6f4
         separator #00000000
 
