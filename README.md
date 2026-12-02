@@ -48,6 +48,7 @@
 ```text
 dotfiles/
 ├── assets/          # Desktop and Swaybar screenshots
+├── bash/            # Bash login profile & interactive shell settings (~/.bash_profile, ~/.bashrc)
 ├── bg/              # Wallpaper assets (~/bg)
 ├── environment.d/   # Wayland user session variables (~/.config/environment.d)
 ├── fcitx5/          # Fcitx5 & Unikey input method settings (~/.config/fcitx5)
@@ -162,7 +163,7 @@ To link user-level configs without touching system packages or `/etc`:
 
 ```bash
 stow --target="$HOME" \
-  bg environment.d fcitx5 fish foot fuzzel \
+  bash bg environment.d fcitx5 fish foot fuzzel \
   gtk-3.0 gtk-4.0 gtkrc-2.0 helix mimeapps \
   pacseek pcmanfm sway xsettingsd yazi zed
 ```

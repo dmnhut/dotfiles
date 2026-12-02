@@ -6,6 +6,7 @@ SYS_DIR="$DOTFILES_DIR/system"
 ETC_DIR="$SYS_DIR/etc"
 
 STOW_PKGS=(
+  bash
   bg
   environment.d
   fcitx5
